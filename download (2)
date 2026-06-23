@@ -1,0 +1,69 @@
+# BarberPro - Sistema de Gerenciamento para Barbearia
+
+Sistema completo com landing institucional, autenticação (cliente + admin), agendamento online e painel administrativo. Tema preto/branco/dourado, totalmente responsivo.
+
+## Design System
+
+- Cores: preto profundo (`#0a0a0a`), branco off (`#fafaf7`), dourado (`oklch(0.78 0.15 80)`)
+- Tipografia: Playfair Display (títulos) + Inter (corpo) carregadas via `<link>` no `__root.tsx`
+- Tokens em `src/styles.css` (gradientes dourados, sombras elegantes, variantes shadcn `hero` e `gold`)
+- Ícones lucide, animações suaves (tw-animate-css)
+
+## Banco de dados (Lovable Cloud)
+
+Tabelas:
+- `profiles` (id ref auth.users, full_name, phone, created_at) — trigger auto-cria no signup
+- `user_roles` (id, user_id, role enum `admin`|`client`) + função `has_role()` security definer
+- `services` (id, name, description, price numeric, duration_minutes int, active bool, created_at)
+- `appointments` (id, client_id ref auth.users, service_id ref services, scheduled_at timestamptz, status enum `scheduled`|`completed`|`cancelled`, notes, created_at) + UNIQUE index parcial em `(scheduled_at)` WHERE status='scheduled' para impedir conflito
+
+RLS:
+- profiles: usuário lê/edita o próprio; admin lê todos
+- user_roles: usuário lê o próprio; admin gerencia
+- services: SELECT público (anon+auth) — admin gerencia (insert/update/delete via has_role)
+- appointments: cliente vê/cria/cancela os próprios; admin vê e altera todos
+
+GRANTS em todas as tabelas conforme padrão.
+
+## Rotas
+
+```
+src/routes/
+  __root.tsx           # shell + fontes + auth listener + Toaster
+  index.tsx            # landing institucional (hero, sobre, serviços, CTA)
+  auth.tsx             # login + cadastro + esqueci senha (tabs)
+  reset-password.tsx   # nova senha (recovery)
+  _authenticated/
+    route.tsx          # gate gerenciado
+    dashboard.tsx      # cliente: serviços + meus agendamentos
+    book.tsx           # cliente: novo agendamento (serviço/data/horário)
+    profile.tsx        # edição de perfil
+    admin/
+      route.tsx        # gate extra: requireRole('admin')
+      index.tsx        # dashboard com cards + gráficos
+      services.tsx     # CRUD serviços
+      appointments.tsx # listar/filtrar/alterar status
+      clients.tsx      # listar/excluir clientes
+```
+
+## Componentes principais
+
+- `SiteHeader` (público) e `AppSidebar` (admin via shadcn sidebar)
+- `ServiceCard`, `AppointmentCard`, `StatCard`
+- `BookingForm` (Select serviço + Calendar + grid de horários disponíveis 09:00-19:00 a cada 30min, removendo ocupados)
+- Gráficos com recharts (linha: atendimentos/mês últimos 6m; barra: top serviços)
+
+## Regras de negócio
+
+- Horários ocupados filtrados via query a `appointments` WHERE status='scheduled' AND date=selected
+- UNIQUE constraint garante atomicidade no banco
+- Admin layout `_authenticated/admin/route.tsx` chama `has_role` via RPC e redireciona se não-admin
+- Cliente só vê/cancela próprios agendamentos (RLS)
+
+## Auth
+
+Email/senha + Google OAuth (padrão Lovable Cloud). Primeiro usuário cadastrado recebe role admin via lógica no trigger (ou manual depois). Reset de senha via `/reset-password`.
+
+## Entregáveis nesta iteração
+
+Tudo acima, mais imagem hero gerada (barbearia escura com toques dourados).
